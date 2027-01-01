@@ -1,0 +1,10 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "apiKeys": [
+    "gsk_VOTRE_CLE_1",
+    "gsk_VOTRE_CLE_2",
+    "gsk_VOTRE_CLE_3",
+    "gsk_VOTRE_CLE_4",
+    "gsk_VOTRE_CLE_5"
+  ]
+}
