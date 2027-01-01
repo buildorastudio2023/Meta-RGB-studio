@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Groq RGB Studio — Haute Résolution</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #09090b; color: #f4f4f5; }
+    canvas.pixelated { image-rendering: pixelated; image-rendering: crisp-edges; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 9999px; }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex font-sans antialiased">
+
+  <!-- Sidebar -->
+  <aside class="hidden md:flex w-72 flex-col border-r border-white/10 bg-zinc-950/90 p-4">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2 font-semibold text-base">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+        Groq RGB Studio
+      </div>
+      <button id="btn-new-conv" title="Nouvelle conversation"
+        class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs hover:bg-white/10 transition">
+        + Nouveau
+      </button>
+    </div>
+
+    <div id="conv-list" class="flex-1 overflow-y-auto space-y-1"></div>
+
+    <!-- Visible uniquement en mode TEST -->
+    <div id="dev-sidebar-panel" class="mt-4 pt-3 border-t border-white/10 space-y-2">
+      <button id="btn-open-settings"
+        class="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-zinc-200 hover:bg-white/10 transition flex items-center justify-between">
+        <span>⚙️ Clés API Groq (Test)</span>
+        <span id="keys-badge" class="text-indigo-300 font-medium">0/5</span>
+      </button>
+      <div class="text-[11px] text-zinc-500 flex items-center justify-between px-1">
+        <span id="mode-indicator">Mode : Démo locale</span>
+        <span class="text-indigo-300 font-mono">gpt-oss-120b</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Zone principale -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <!-- Header mobile -->
+    <header class="md:hidden flex items-center justify-between px-4 py-3 border-b border-white/10 bg-zinc-950">
+      <span class="font-semibold text-sm">Groq RGB Studio</span>
+      <div class="flex gap-2">
+        <button id="btn-new-conv-mobile" class="text-xs px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">+ Nouveau</button>
+        <button id="btn-open-settings-mobile" class="text-xs px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Conversation -->
+    <div id="messages-container" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6"></div>
+
+    <!-- Barre de statut -->
+    <div id="status-bar" class="hidden px-4 md:px-8 pb-2">
+      <div class="max-w-3xl mx-auto text-xs text-indigo-300 flex items-center gap-2">
+        <span class="inline-block w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></span>
+        <span id="status-text">Génération en cours...</span>
+      </div>
+    </div>
+
+    <!-- Formulaire -->
+    <form id="prompt-form" class="border-t border-white/10 bg-zinc-950/80 p-4 backdrop-blur">
+      <div class="max-w-3xl mx-auto space-y-2">
+        <!-- Bandeau modèle visible uniquement en mode TEST -->
+        <div id="dev-model-banner" class="flex items-center justify-between text-[11px] text-zinc-400 px-1">
+          <span>Modèle actif (verrouillé) : <strong class="text-indigo-300 font-mono">openai/gpt-oss-120b</strong></span>
+          <span class="rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 px-2 py-0.5">VERSION TEST</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="prompt-input" type="text"
+            placeholder="Ex: Un paysage détaillé avec des montagnes, un lac turquoise, des sapins et un coucher de soleil..."
+            class="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-sm outline-none focus:border-indigo-500 transition" />
+          <div class="flex items-center gap-2">
+            <select id="size-select"
+              class="rounded-xl border border-white/10 bg-black/50 px-2.5 py-3 text-xs text-zinc-300 outline-none">
+              <option value="64x36" selected>64×36 (HD)</option>
+              <option value="80x45">80×45 (Ultra)</option>
+              <option value="48x28">48×28 (Standard)</option>
+              <option value="32x18">32×18 (Rapide)</option>
+            </select>
+            <button type="submit" id="btn-send"
+              class="rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 px-5 py-3 text-sm font-medium hover:opacity-90 transition disabled:opacity-40">
+              Envoyer
+            </button>
+            <button type="button" id="btn-clear" title="Effacer la conversation"
+              class="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-xs text-zinc-300 hover:bg-red-500/20 hover:text-red-300 transition">
+              Effacer
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </main>
+
+  <!-- Modale paramètres clés Groq (mode TEST uniquement) -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-base">Clés API Groq (Mode Test)</h2>
+        <button id="btn-close-settings" class="text-zinc-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed">
+        Modèle verrouillé : <strong class="text-indigo-300 font-mono">openai/gpt-oss-120b</strong>.<br/>
+        En version finale (<code>DEV_MODE = false</code>), ce panneau est masqué et les clés sont lues depuis <code>config.json</code> sur GitHub.
+      </p>
+      <div class="space-y-2">
+        <input id="key-1" type="password" placeholder="GROQ_API_KEY_1 (gsk_...)" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+        <input id="key-2" type="password" placeholder="GROQ_API_KEY_2 (gsk_...)" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+        <input id="key-3" type="password" placeholder="GROQ_API_KEY_3 (gsk_...)" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+        <input id="key-4" type="password" placeholder="GROQ_API_KEY_4 (gsk_...)" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+        <input id="key-5" type="password" placeholder="GROQ_API_KEY_5 (gsk_...)" class="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs outline-none focus:border-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btn-save-settings" class="rounded-lg bg-indigo-500 hover:bg-indigo-400 px-4 py-2 text-xs font-medium transition">
+          Enregistrer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale aperçu agrandi -->
+  <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-6">
+    <button id="btn-close-preview" class="absolute top-6 right-6 rounded-full bg-white/10 hover:bg-white/20 px-3 py-1.5 text-sm">✕</button>
+    <img id="preview-img" src="" alt="Aperçu agrandi" class="max-h-[85vh] w-auto rounded-xl border border-white/10 shadow-2xl" style="image-rendering: pixelated;" />
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION : Passez DEV_MODE à false pour la VERSION FINALE (GitHub)
+    // =========================================================================
+    const DEV_MODE = true;
+    const FIXED_MODEL = "openai/gpt-oss-120b";
+    const CONFIG_JSON_URL = "./config.json";
+
+    const STORAGE_CONVS = "groq_rgb_convs_v2";
+    const STORAGE_KEYS = "groq_rgb_keys_v2";
+
+    let conversations = JSON.parse(localStorage.getItem(STORAGE_CONVS) || "[]");
+    let activeConvId = conversations[0]?.id || null;
+    let keyStates = [];
+
+    // Applique la visibilité selon TEST vs FINAL
+    if (!DEV_MODE) {
+      document.getElementById("dev-sidebar-panel")?.classList.add("hidden");
+      document.getElementById("dev-model-banner")?.classList.add("hidden");
+      document.getElementById("btn-open-settings-mobile")?.classList.add("hidden");
+    }
+
+    async function loadKeys() {
+      if (!DEV_MODE) {
+        try {
+          const res = await fetch(CONFIG_JSON_URL, { cache: "no-store" });
+          if (res.ok) {
+            const cfg = await res.json();
+            const keys = Array.isArray(cfg.apiKeys) ? cfg.apiKeys : [];
+            keyStates = keys
+              .map((k, i) => ({ slot: i + 1, apiKey: (k || "").trim(), active: 0, errors: 0, cooldown: 0 }))
+              .filter((k) => k.apiKey.length > 0);
+          }
+        } catch (e) {
+          console.warn("Impossible de charger config.json :", e);
+        }
+        return;
+      }
+
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS) || "[]");
+      keyStates = raw
+        .map((k, i) => ({ slot: i + 1, apiKey: (k || "").trim(), active: 0, errors: 0, cooldown: 0 }))
+        .filter((k) => k.apiKey.length > 0);
+      document.getElementById("keys-badge").textContent = `${keyStates.length}/5`;
+      document.getElementById("mode-indicator").textContent =
+        keyStates.length > 0 ? "Mode : API Groq active" : "Mode : Démo locale";
+    }
+
+    function saveConvs() {
+      localStorage.setItem(STORAGE_CONVS, JSON.stringify(conversations));
+    }
+
+    function pickKey(triedSlots) {
+      const now = Date.now();
+      const avail = keyStates.filter((k) => !triedSlots.has(k.slot) && k.cooldown <= now);
+      if (avail.length === 0) return null;
+      const weighted = avail.map((k) => ({ k, w: 1 / (1 + k.active * 2 + k.errors * 0.5) }));
+      const total = weighted.reduce((s, x) => s + x.w, 0);
+      let r = Math.random() * total;
+      for (const item of weighted) {
+        r -= item.w;
+        if (r <= 0) return item.k;
+      }
+      return weighted[weighted.length - 1].k;
+    }
+
+    function buildSystemPrompt(width, height) {
+      const total = width * height;
+      return [
+        "Tu es un moteur de génération d'images sous forme de données numériques.",
+        "Tu dois transformer la description de l'utilisateur en une image haute résolution représentée par des valeurs de couleurs.",
+        "Tu dois uniquement retourner les données structurées JSON nécessaires à la reconstruction de l'image.",
+        "Ne retourne jamais d'explication, de commentaire, de Markdown ni de texte avant ou après le JSON.",
+        `Dimensions EXACTES : width=${width}, height=${height} (soit exactement ${total} pixels au total).`,
+        "Utilise des valeurs RGB entières valides entre 0 et 255.",
+        "Regroupe impérativement les pixels voisins identiques au format RLE pour rester compact.",
+        `La somme exacte de tous les champs "count" dans "rle" DOIT valoir exactement ${total}.`,
+        `Format JSON strict : {"width":${width},"height":${height},"format":"RGB","colorSpace":"RGB","normalized":false,"rle":[{"count":${width},"color":[24,42,88]}]}`
+      ].join("\n");
+    }
+
+    async function callGroq(messages) {
+      const tried = new Set();
+      let lastErr = null;
+      for (let i = 0; i < keyStates.length; i++) {
+        const key = pickKey(tried);
+        if (!key) break;
+        tried.add(key.slot);
+        key.active++;
+        try {
+          const controller = new AbortController();
+          const t = setTimeout(() => controller.abort(), 45000);
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.apiKey}` },
+            body: JSON.stringify({
+              model: FIXED_MODEL,
+              temperature: 0.4,
+              max_tokens: 8192,
+              reasoning_format: "hidden",
+              response_format: { type: "json_object" },
+              messages,
+            }),
+            signal: controller.signal,
+          });
+          clearTimeout(t);
+          if (res.status === 429) {
+            key.errors++; key.cooldown = Date.now() + 25000;
+            lastErr = new Error(`Limite atteinte sur la clé #${key.slot}`);
+            continue;
+          }
+          if (!res.ok) {
+            const errBody = await res.text();
+            key.errors++;
+            lastErr = new Error(`Erreur HTTP ${res.status} : ${errBody.slice(0, 220)}`);
+            continue;
+          }
+          const data = await res.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (!content) throw new Error("Réponse Groq vide.");
+          return JSON.parse(content);
+        } catch (err) {
+          key.errors++;
+          lastErr = err;
+        } finally {
+          key.active = Math.max(0, key.active - 1);
+        }
+      }
+      throw lastErr || new Error("Service temporairement indisponible.");
+    }
+
+    // Mode démo local (si aucune clé configurée)
+    function generateDemoImage(prompt, width, height) {
+      const p = prompt.toLowerCase();
+      const isSunset = p.includes("soleil") || p.includes("orange") || p.includes("coucher");
+      const hasHouse = p.includes("maison");
+      const rle = [];
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          let c;
+          const ry = y / height;
+          const rx = x / width;
+          if (ry < 0.48) {
+            const sunDist = Math.hypot((rx - 0.5) * 1.6, ry - 0.32);
+            if (isSunset && sunDist < 0.14) c = [255, 225, 130];
+            else if (isSunset) c = [Math.round(255 - ry * 110), Math.round(80 + ry * 210), Math.round(35 + ry * 80)];
+            else c = [Math.round(20 + ry * 60), Math.round(55 + ry * 120), Math.round(150 + ry * 75)];
+          } else if (ry < 0.7) {
+            const peak1 = Math.abs(Math.sin(x * 0.16)) * 0.18;
+            const peak2 = Math.abs(Math.sin(x * 0.32 + 1.2)) * 0.08;
+            if (ry < 0.52 + peak1) c = [225, 232, 240]; // neige
+            else if (ry < 0.58 + peak1 + peak2) c = [48, 58, 76]; // roche
+            else c = [22, 86, 62]; // sapins
+          } else {
+            const shimmer = Math.round(Math.sin(x * 0.45 + y * 0.9) * 18);
+            c = [18, Math.min(255, 155 + shimmer), Math.min(255, 175 + shimmer)];
+          }
+          if (hasHouse && ry >= 0.58 && ry <= 0.70 && rx >= 0.66 && rx <= 0.78) {
+            c = ry < 0.61 ? [168, 54, 44] : [232, 212, 182];
+          }
+          if (rle.length > 0 && rle[rle.length - 1].color.every((v, i) => v === c[i])) {
+            rle[rle.length - 1].count++;
+          } else {
+            rle.push({ count: 1, color: c });
+          }
+        }
+      }
+      return { width, height, format: "RGB", colorSpace: "RGB", normalized: false, rle };
+    }
+
+    function validateImage(img) {
+      if (!img || typeof img.width !== "number" || typeof img.height !== "number") return "Dimensions invalides.";
+      const expected = img.width * img.height;
+      if (Array.isArray(img.rle)) {
+        const sum = img.rle.reduce((s, r) => s + (r.count || 0), 0);
+        if (sum !== expected) return `Nombre de pixels RLE invalide (${sum}/${expected}).`;
+        return null;
+      }
+      if (Array.isArray(img.pixels)) {
+        if (img.pixels.length !== expected) return `Nombre de pixels invalide (${img.pixels.length}/${expected}).`;
+        return null;
+      }
+      return "Format JSON non reconnu (rle ou pixels requis).";
+    }
+
+    function renderCanvas(img, scale = 12) {
+      const wrap = document.createElement("div");
+      wrap.className = "inline-block rounded-xl border border-white/10 bg-black/40 p-2 shadow-2xl";
+
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      canvas.className = "pixelated w-full max-w-xl rounded-lg";
+      canvas.style.aspectRatio = `${img.width} / ${img.height}`;
+
+      const ctx = canvas.getContext("2d");
+      const data = ctx.createImageData(img.width, img.height);
+      const buf = data.data;
+      const toByte = (v) => Math.max(0, Math.min(255, Math.round(img.normalized ? v * 255 : v)));
+      const setPx = (idx, c) => {
+        const p = idx * 4;
+        buf[p] = toByte(c[0] ?? 0);
+        buf[p + 1] = toByte(c[1] ?? 0);
+        buf[p + 2] = toByte(c[2] ?? 0);
+        buf[p + 3] = c.length >= 4 ? toByte(c[3]) : 255;
+      };
+
+      if (img.rle) {
+        let cur = 0;
+        for (const run of img.rle) {
+          for (let k = 0; k < run.count && cur < img.width * img.height; k++) setPx(cur++, run.color);
+        }
+      } else if (img.pixels) {
+        for (let i = 0; i < img.pixels.length; i++) setPx(i, img.pixels[i]);
+      }
+      ctx.putImageData(data, 0, 0);
+      wrap.appendChild(canvas);
+
+      const bar = document.createElement("div");
+      bar.className = "mt-2 flex items-center justify-between gap-2 px-1 text-xs text-zinc-400";
+      bar.innerHTML = `<span>${img.width}×${img.height} • ${img.format || "RGB"}</span>`;
+
+      const actions = document.createElement("div");
+      actions.className = "flex gap-1.5";
+
+      const btnExp = document.createElement("button");
+      btnExp.textContent = "Agrandir";
+      btnExp.className = "rounded-md border border-white/10 bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/15";
+      btnExp.onclick = () => {
+        document.getElementById("preview-img").src = canvas.toDataURL("image/png");
+        document.getElementById("preview-modal").classList.remove("hidden");
+      };
+
+      const btnDl = document.createElement("button");
+      btnDl.textContent = "Télécharger PNG";
+      btnDl.className = "rounded-md border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-1 text-indigo-200 hover:bg-indigo-500/30";
+      btnDl.onclick = () => {
+        const out = document.createElement("canvas");
+        out.width = img.width * scale;
+        out.height = img.height * scale;
+        const octx = out.getContext("2d");
+        octx.imageSmoothingEnabled = false;
+        octx.drawImage(canvas, 0, 0, out.width, out.height);
+        const a = document.createElement("a");
+        a.download = `groq-rgb-${img.width}x${img.height}-${Date.now()}.png`;
+        a.href = out.toDataURL("image/png");
+        a.click();
+      };
+
+      actions.appendChild(btnExp);
+      actions.appendChild(btnDl);
+      bar.appendChild(actions);
+      wrap.appendChild(bar);
+      return wrap;
+    }
+
+    function renderSidebar() {
+      const list = document.getElementById("conv-list");
+      list.innerHTML = "";
+      conversations.forEach((c) => {
+        const row = document.createElement("div");
+        row.className = `group flex items-center justify-between rounded-lg px-3 py-2 text-sm cursor-pointer transition ${
+          c.id === activeConvId ? "bg-indigo-500/20 text-indigo-200" : "text-zinc-400 hover:bg-white/5"
+        }`;
+        const title = document.createElement("span");
+        title.className = "truncate";
+        title.textContent = c.title;
+        row.appendChild(title);
+
+        const del = document.createElement("button");
+        del.textContent = "✕";
+        del.className = "opacity-0 group-hover:opacity-100 text-xs hover:text-red-400";
+        del.onclick = (e) => {
+          e.stopPropagation();
+          conversations = conversations.filter((x) => x.id !== c.id);
+          if (activeConvId === c.id) activeConvId = conversations[0]?.id || null;
+          saveConvs();
+          renderAll();
+        };
+        row.appendChild(del);
+        row.onclick = () => { activeConvId = c.id; renderAll(); };
+        list.appendChild(row);
+      });
+    }
+
+    function renderMessages() {
+      const container = document.getElementById("messages-container");
+      container.innerHTML = "";
+      const conv = conversations.find((c) => c.id === activeConvId);
+      if (!conv || conv.messages.length === 0) {
+        container.innerHTML = `
+          <div class="max-w-lg mx-auto mt-20 text-center">
+            <h1 class="text-3xl font-bold bg-gradient-to-r from-indigo-300 via-purple-300 to-cyan-300 bg-clip-text text-transparent">
+              Créez des images en RGB pur
+            </h1>
+            <p class="mt-3 text-sm text-zinc-400">
+              Décrivez votre scène pour générer une image haute résolution (jusqu'à 80×45).
+            </p>
+          </div>`;
+        return;
+      }
+
+      conv.messages.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = `max-w-3xl mx-auto flex ${m.role === "user" ? "justify-end" : "justify-start"}`;
+        if (m.role === "user") {
+          row.innerHTML = `<div class="rounded-2xl bg-indigo-500/20 px-4 py-2.5 text-sm text-indigo-100"></div>`;
+          row.firstChild.textContent = m.content;
+        } else if (m.role === "assistant" && m.imageJson) {
+          row.appendChild(renderCanvas(m.imageJson));
+        } else {
+          row.innerHTML = `<div class="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-300 break-all"></div>`;
+          row.firstChild.textContent = m.content;
+        }
+        container.appendChild(row);
+      });
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function renderAll() { renderSidebar(); renderMessages(); }
+
+    function createConv() {
+      const c = { id: String(Date.now()), title: "Nouvelle création", messages: [] };
+      conversations.unshift(c);
+      activeConvId = c.id;
+      saveConvs();
+      renderAll();
+    }
+
+    document.getElementById("btn-new-conv").onclick = createConv;
+    document.getElementById("btn-new-conv-mobile").onclick = createConv;
+    document.getElementById("btn-clear").onclick = () => {
+      const conv = conversations.find((c) => c.id === activeConvId);
+      if (conv) { conv.messages = []; saveConvs(); renderAll(); }
+    };
+
+    if (DEV_MODE) {
+      const openSettings = () => {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS) || "[]");
+        for (let i = 1; i <= 5; i++) document.getElementById(`key-${i}`).value = saved[i - 1] || "";
+        document.getElementById("settings-modal").classList.remove("hidden");
+      };
+      document.getElementById("btn-open-settings").onclick = openSettings;
+      document.getElementById("btn-open-settings-mobile").onclick = openSettings;
+      document.getElementById("btn-close-settings").onclick = () => document.getElementById("settings-modal").classList.add("hidden");
+      document.getElementById("btn-save-settings").onclick = () => {
+        const arr = [1, 2, 3, 4, 5].map((i) => document.getElementById(`key-${i}`).value.trim());
+        localStorage.setItem(STORAGE_KEYS, JSON.stringify(arr));
+        loadKeys();
+        document.getElementById("settings-modal").classList.add("hidden");
+      };
+    }
+
+    document.getElementById("btn-close-preview").onclick = () => document.getElementById("preview-modal").classList.add("hidden");
+    document.getElementById("preview-modal").onclick = (e) => {
+      if (e.target.id === "preview-modal") e.target.classList.add("hidden");
+    };
+
+    document.getElementById("prompt-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("prompt-input");
+      const text = input.value.trim();
+      if (!text) return;
+
+      if (!activeConvId) createConv();
+      const conv = conversations.find((c) => c.id === activeConvId);
+      if (conv.messages.length === 0) conv.title = text.slice(0, 40);
+
+      conv.messages.push({ role: "user", content: text });
+      input.value = "";
+      saveConvs();
+      renderAll();
+
+      const [width, height] = document.getElementById("size-select").value.split("x").map(Number);
+
+      document.getElementById("status-bar").classList.remove("hidden");
+      document.getElementById("status-text").textContent =
+        keyStates.length > 0 ? `Génération haute résolution (${width}×${height})...` : `Génération locale (${width}×${height})...`;
+      document.getElementById("btn-send").disabled = true;
+
+      try {
+        let imgJson;
+        if (keyStates.length > 0) {
+          const groqMsgs = [{ role: "system", content: buildSystemPrompt(width, height) }];
+          for (const m of conv.messages.slice(-8)) {
+            if (m.role === "user") groqMsgs.push({ role: "user", content: m.content });
+            else if (m.role === "assistant" && m.imageJson) groqMsgs.push({ role: "assistant", content: JSON.stringify(m.imageJson) });
+          }
+          imgJson = await callGroq(groqMsgs);
+        } else {
+          await new Promise((r) => setTimeout(r, 350));
+          imgJson = generateDemoImage(text, width, height);
+        }
+
+        const err = validateImage(imgJson);
+        if (err) throw new Error(err);
+        conv.messages.push({ role: "assistant", content: "Image générée", imageJson: imgJson });
+      } catch (err) {
+        conv.messages.push({ role: "error", content: err.message || "Erreur lors de la génération." });
+      } finally {
+        document.getElementById("status-bar").classList.add("hidden");
+        document.getElementById("btn-send").disabled = false;
+        saveConvs();
+        renderAll();
+      }
+    };
+
+    loadKeys().then(renderAll);
+  </script>
+</body>
+</html>
